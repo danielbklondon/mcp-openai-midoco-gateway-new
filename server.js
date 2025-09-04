@@ -3,8 +3,12 @@ import fetch from "node-fetch";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 
-// Shared secret check
+// Use a constant for the OpenAI API key instead of environment variable
+const OPENAI_API_KEY = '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';
+
 const app = express();
+
+// Optional shared-secret check
 const SHARED_SECRET = process.env.SHARED_SECRET || "";
 app.use((req, res, next) => {
   if (SHARED_SECRET && req.get("x-shared-secret") !== SHARED_SECRET) {
@@ -18,12 +22,12 @@ async function openai(path, body) {
   const r = await fetch(`https://api.openai.com/v1/${path}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${OPENAI_API_KEY}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new Error(`OpenAI API error ${r.status} ${await r.text()}`);
   return await r.json();
 }
 
@@ -44,13 +48,16 @@ server.registerTool("openai.chat_completions.create", {
     required: ["model", "messages"],
   },
   execute: async (args) => {
-    const data = await openai("chat/completions", args);
+    const data = await openai("chat/completions", {
+      model: args.model,
+      messages: args.messages,
+    });
     return { content: [{ type: "text", text: JSON.stringify(data) }] };
   },
 });
 
 server.registerTool("openai.embeddings.create", {
-  description: "Call OpenAI embeddings using my API key",
+  description: "Create embeddings using my API key",
   inputSchema: {
     type: "object",
     properties: {
@@ -60,13 +67,18 @@ server.registerTool("openai.embeddings.create", {
     required: ["model", "input"],
   },
   execute: async (args) => {
-    const data = await openai("embeddings", args);
+    const data = await openai("embeddings", {
+      model: args.model,
+      input: args.input,
+    });
     return { content: [{ type: "text", text: JSON.stringify(data) }] };
   },
 });
 
-// Hook SSE transport to Express
+// Hook SSE transport
 await server.connect(new SSEServerTransport({ app, endpoint: "/sse" }));
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Gateway listening on port ${port}`));
+app.listen(port, () => {
+  console.log(`Server listening on port ${port}`);
+});
